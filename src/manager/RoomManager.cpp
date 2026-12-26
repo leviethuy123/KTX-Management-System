@@ -53,20 +53,36 @@ void RoomManager::saveToFile() const {
 
 Room* RoomManager::createRoom(const std::string& rId, const std::string& type, int fl, const std::string& bld,
                              int maxStd, double price, double sFee) {
+    if (rId.empty()) {
+        std::cout << "[Lỗi] Mã phòng không được để trống!\n";
+        return nullptr;
+    }
     if (findById(rId) != nullptr) {
         std::cout << "[Lỗi] Phòng có mã '" << rId << "' đã tồn tại trong hệ thống!\n";
         return nullptr;
     }
+    if (type != "STANDARD" && type != "1" && type != "VIP" && type != "2") {
+        std::cout << "[Lỗi] Loại phòng '" << type << "' không hợp lệ! Chỉ chấp nhận STANDARD hoặc VIP.\n";
+        return nullptr;
+    }
+    if (fl < 1 || fl > 10) {
+        std::cout << "[Lỗi] Số tầng phải nằm trong khoảng từ 1 đến 10!\n";
+        return nullptr;
+    }
+
+    bool isVip = (type == "VIP" || type == "2");
+    std::string building = bld.empty() ? (isVip ? "Khu VIP" : "Khu A") : bld;
+
     Room* r = nullptr;
-    if (type == "VIP" || type == "2") {
+    if (isVip) {
         double p = (price > 0) ? price : 1200000.0;
         double sf = (sFee > 0) ? sFee : 250000.0;
-        VipRoom* vip = new VipRoom(rId, fl, bld, p, sf, RoomStatus::EMPTY);
+        VipRoom* vip = new VipRoom(rId, fl, building, p, sf, RoomStatus::EMPTY);
         if (maxStd > 0) vip->setMaxStudents(maxStd);
         r = vip;
     } else {
         double p = (price > 0) ? price : 400000.0;
-        StandardRoom* stdR = new StandardRoom(rId, fl, bld, p, RoomStatus::EMPTY);
+        StandardRoom* stdR = new StandardRoom(rId, fl, building, p, RoomStatus::EMPTY);
         if (maxStd > 0) stdR->setMaxStudents(maxStd);
         r = stdR;
     }

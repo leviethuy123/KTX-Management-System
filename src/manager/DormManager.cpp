@@ -138,7 +138,12 @@ double DormManager::inputDouble(const std::string& prompt) {
             continue;
         }
         try {
-            return std::stod(s);
+            size_t pos = 0;
+            double value =  std::stod(s, &pos);
+            if (pos != s.size()) {
+                throw std::invalid_argument("trailing characters");
+            }
+            return value;
         } catch (const std::exception&) {
             if (std::cin.eof()) return 0.0;
             std::cout << "[Lỗi] Vui lòng nhập số thực hợp lệ!\n";
@@ -531,7 +536,7 @@ void DormManager::runAdminMenu() {
         std::cout << "║  [6] Quản lý Hồ sơ Cán bộ KTX                                            ║\n";
         std::cout << "║  [7] Quản lý Hệ thống Tài khoản & Phân quyền                             ║\n";
         std::cout << "║  [8] Báo cáo Thống kê Tổng thể                                           ║\n";
-        std::cout << "║  [9] Đổi mật khẩu                                                ║\n";
+        std::cout << "║  [9] Đổi mật khẩu                                                        ║\n";
         std::cout << "║  [0] Đăng xuất                                                           ║\n";
         std::cout << "╚══════════════════════════════════════════════════════════════════════════╝\n";
         int choice = inputInt(">> Nhập lựa chọn: ");
@@ -615,10 +620,24 @@ void DormManager::handleRoomManagement() {
             std::cout << "\n=== KẾT QUẢ LỌC THEO TÒA '" << bld << "' (" << list.size() << " phòng) ===\n";
             TablePrinter::printRooms(list);
         } else if (c == 4) {
-            std::string type = inputNonEmpty("Nhập loại phòng (STANDARD hoặc VIP): ");
-            auto list = roomManage->findByType(type);
-            std::cout << "\n=== KẾT QUẢ LỌC THEO LOẠI '" << type << "' (" << list.size() << " phòng) ===\n";
-            TablePrinter::printRooms(list);
+            std::cout << "┌──────────────────────────────────────────────────────────────┐\n";
+            std::cout << "│  [1] STANDARD       [2] VIP       [0] Hủy                    │\n";
+            std::cout << "└──────────────────────────────────────────────────────────────┘\n";
+            int typeChoice = -1;
+            while (true) {
+                if (std::cin.eof()) { typeChoice = 0; break; }
+                typeChoice = inputInt(">> Chọn loại phòng (1: STANDARD, 2: VIP, 0: Hủy): ");
+                if (typeChoice == 0 || typeChoice == 1 || typeChoice == 2) break;
+                std::cout << "[Lỗi] Lựa chọn không hợp lệ! Chỉ được nhập 1 (STANDARD), 2 (VIP) hoặc 0 (Hủy).\n";
+            }
+            if (typeChoice == 0) {
+                std::cout << "[Thông báo] Đã hủy thao tác lọc phòng theo loại.\n";
+            } else {
+                std::string type = (typeChoice == 2) ? "VIP" : "STANDARD";
+                auto list = roomManage->findByType(type);
+                std::cout << "\n=== KẾT QUẢ LỌC THEO LOẠI '" << type << "' (" << list.size() << " phòng) ===\n";
+                TablePrinter::printRooms(list);
+            }
         } else if (c == 5) {
             std::string id = inputNonEmpty("Nhập mã phòng: ");
             Room* r = roomManage->findById(id);
@@ -1270,47 +1289,182 @@ Vector<Student*> DormManager::getUnassignedStudents(StudentManager* sm) {
 }
 
 void DormManager::handleCreateRoom() {
-    std::cout << "\n╔══════════════════════════════════════════════════════════════════════════╗\n";
-    std::cout << "║                           THÊM PHÒNG MỚI VÀO KTX                         ║\n";
-    std::cout << "╚══════════════════════════════════════════════════════════════════════════╝\n";
-    std::cout << "┌───────────────────────────────────────────────┐\n";
-    std::cout << "│  [1] STANDARD (Tiêu chuẩn)   [2] VIP (Dịch vụ)│\n";
-    std::cout << "└───────────────────────────────────────────────┘\n";
-    int typeChoice = inputInt(">> Chọn loại phòng (1: STANDARD, 2: VIP, mặc định 1): ");
-    std::string type = (typeChoice == 2) ? "VIP" : "STANDARD";
+    const int boxW = 74;
+    std::cout << "\n╔" << StringUtils::repeat("═", boxW) << "╗\n";
+    std::cout << "║" << StringUtils::padCenter("THÊM PHÒNG MỚI VÀO HỆ THỐNG KTX", boxW) << "║\n";
+    std::cout << "╚" << StringUtils::repeat("═", boxW) << "╝\n";
+    std::cout << "┌" << StringUtils::repeat("─", boxW) << "┐\n";
+    std::cout << "│" << StringUtils::padRight("  [1] STANDARD (Tiêu chuẩn) - Khu A   | 8 chỗ | 400.000đ/tháng", boxW) << "│\n";
+    std::cout << "│" << StringUtils::padRight("  [2] VIP (Dịch vụ)         - Khu VIP | 4 chỗ | 1.200.000đ + 250.000đ DV", boxW) << "│\n";
+    std::cout << "│" << StringUtils::padRight("  [0] Hủy và quay lại Menu Quản lý phòng", boxW) << "│\n";
+    std::cout << "└" << StringUtils::repeat("─", boxW) << "┘\n";
 
-    std::string rId = inputNonEmpty("Mã phòng mới (ví dụ: P301, V301): ");
-    while (roomManage->findById(rId) != nullptr) {
-        std::cout << "[Lỗi] Mã phòng '" << rId << "' đã tồn tại trong hệ thống! Vui lòng nhập mã khác.\n";
-        rId = inputNonEmpty("Mã phòng mới: ");
+    int typeChoice = -1;
+    while (true) {
+        typeChoice = inputInt(">> Chọn loại phòng (1: STANDARD, 2: VIP, 0: Hủy): ");
+        if (typeChoice == 0) {
+            std::cout << "[Thông báo] Đã hủy thao tác thêm phòng mới.\n";
+            return;
+        }
+        if (typeChoice == 1 || typeChoice == 2) break;
+        std::cout << "[Lỗi] Lựa chọn không hợp lệ! Chỉ được nhập 1 (STANDARD), 2 (VIP) hoặc 0 (Hủy).\n";
     }
 
-    std::string defaultBld = (type == "VIP") ? "Khu VIP" : "Khu A";
-    std::string bld = inputString("Tòa nhà (mặc định: " + defaultBld + "): ");
-    if (bld.empty()) bld = defaultBld;
+    const bool isVip = (typeChoice == 2);
+    const std::string type = isVip ? "VIP" : "STANDARD";
+    const std::string bld = isVip ? "Khu VIP" : "Khu A";
+    const char prefix = isVip ? 'V' : 'P';
+    const int maxStd = isVip ? 4 : 8;
+    const double price = isVip ? 1200000.0 : 400000.0;
+    const double sFee = isVip ? 250000.0 : 0.0;
 
-    int floor = inputInt("Tầng (1 - 10, mặc định 1): ");
-    if (floor <= 0 || floor > 10) floor = 1;
+    std::cout << "\n--- CẤU HÌNH TỰ ĐỘNG ÁP DỤNG ---\n";
+    std::cout << "  • Loại phòng : " << type << " (tiền tố mã '" << prefix << "')\n";
+    std::cout << "  • Tòa nhà    : " << bld << "\n";
+    std::cout << "  • Sức chứa   : " << maxStd << " chỗ\n";
+    std::cout << "  • Giá thuê   : " << StringUtils::formatMoney(price) << "/tháng\n";
+    if (isVip) {
+        std::cout << "  • Phí dịch vụ: " << StringUtils::formatMoney(sFee) << "/tháng\n";
+    }
 
-    int defaultCap = (type == "VIP") ? 4 : 8;
-    int maxStd = inputInt("Sức chứa tối đa (mặc định " + std::to_string(defaultCap) + " chỗ): ");
-    if (maxStd <= 0) maxStd = defaultCap;
+    // Thống kê hiện trạng các tầng trong tòa bld (1..10)
+    Vector<Room*> bldRooms = roomManage->findByBuilding(bld);
+    std::cout << "\n--- HIỆN TRẠNG CÁC TẦNG TẠI " << bld << " (Tầng 1 - 10) ---\n";
+    std::string emptyFloors;
+    for (int f = 1; f <= 10; ++f) {
+        Vector<std::string> ids;
+        for (const Room* r : bldRooms) {
+            if (r != nullptr && r->getFloor() == f) {
+                ids.push_back(r->getId());
+            }
+        }
+        if (!ids.empty()) {
+            std::sort(ids.begin(), ids.end());
+            std::cout << "  • Tầng " << f << " (" << ids.size() << " phòng): ";
+            for (std::size_t i = 0; i < ids.size(); ++i) {
+                if (i > 0) std::cout << ", ";
+                std::cout << ids[i];
+            }
+            std::cout << "\n";
+        } else {
+            if (!emptyFloors.empty()) emptyFloors += ", ";
+            emptyFloors += std::to_string(f);
+        }
+    }
+    if (!emptyFloors.empty()) {
+        std::cout << "  • Các tầng chưa có phòng: " << emptyFloors << "\n";
+    }
 
-    double defaultPrice = (type == "VIP") ? 1200000.0 : 400000.0;
-    double price = inputDouble("Giá thuê cơ bản/tháng (mặc định " + std::to_string(static_cast<long long>(defaultPrice)) + " đ): ");
-    if (price <= 0) price = defaultPrice;
+    int floor = -1;
+    while (true) {
+        floor = inputInt(">> Chọn tầng (1 - 10, nhập 0 để hủy): ");
+        if (floor == 0) {
+            std::cout << "[Thông báo] Đã hủy thao tác thêm phòng mới.\n";
+            return;
+        }
+        if (floor >= 1 && floor <= 10) break;
+        std::cout << "[Lỗi] Số tầng phải nằm trong khoảng từ 1 đến 10! Vui lòng nhập lại.\n";
+    }
 
-    double sFee = 0.0;
-    if (type == "VIP") {
-        double defaultSFee = 250000.0;
-        sFee = inputDouble("Phí dịch vụ VIP/tháng (mặc định " + std::to_string(static_cast<long long>(defaultSFee)) + " đ): ");
-        if (sFee <= 0) sFee = defaultSFee;
+    // Hiển thị các mã phòng hiện có trên tầng vừa chọn
+    Vector<std::string> floorIds;
+    for (const Room* r : bldRooms) {
+        if (r != nullptr && r->getFloor() == floor) {
+            floorIds.push_back(r->getId());
+        }
+    }
+    std::sort(floorIds.begin(), floorIds.end());
+
+    std::cout << "\n--- MÃ PHÒNG HIỆN CÓ TẠI " << bld << " - TẦNG " << floor << " ---\n";
+    if (floorIds.empty()) {
+        std::cout << "  (Tầng " << floor << " hiện chưa có phòng nào)\n";
+    } else {
+        std::cout << "  ";
+        for (std::size_t i = 0; i < floorIds.size(); ++i) {
+            if (i > 0) std::cout << ", ";
+            std::cout << floorIds[i];
+        }
+        std::cout << "\n";
+    }
+
+    // Tính mã phòng gợi ý kế tiếp: <prefix><floor><01..99>
+    const std::string floorStr = std::to_string(floor);
+    int num = 1;
+    std::string suggestedId;
+    while (true) {
+        std::string numStr = (num < 10 ? "0" : "") + std::to_string(num);
+        suggestedId = std::string(1, prefix) + floorStr + numStr;
+        if (roomManage->findById(suggestedId) == nullptr) break;
+        ++num;
+    }
+    std::cout << ">> Gợi ý mã phòng tiếp theo: " << suggestedId << "\n";
+
+    std::string rId;
+    const std::string idPrompt = ">> Nhập mã phòng mới (định dạng " + std::string(1, prefix) + floorStr +
+                                 "xx, ví dụ " + suggestedId + ", nhập 0 để hủy): ";
+    while (true) {
+        rId = inputNonEmpty(idPrompt);
+        if (rId == "0") {
+            std::cout << "[Thông báo] Đã hủy thao tác thêm phòng mới.\n";
+            return;
+        }
+
+        bool hasSpace = false;
+        for (unsigned char ch : rId) {
+            if (std::isspace(ch)) {
+                hasSpace = true;
+                break;
+            }
+        }
+        if (hasSpace) {
+            std::cout << "[Lỗi] Mã phòng không được chứa khoảng trắng! Vui lòng nhập lại.\n";
+            continue;
+        }
+
+        rId[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(rId[0])));
+        if (rId[0] != prefix) {
+            std::cout << "[Lỗi] Mã phòng loại " << type << " phải bắt đầu bằng chữ '" << prefix << "'!\n";
+            continue;
+        }
+
+        std::string rest = rId.substr(1);
+        bool allDigits = !rest.empty();
+        for (unsigned char ch : rest) {
+            if (!std::isdigit(ch)) {
+                allDigits = false;
+                break;
+            }
+        }
+        if (!allDigits || rest.size() < floorStr.size() + 2 || rest.compare(0, floorStr.size(), floorStr) != 0) {
+            std::cout << "[Lỗi] Sai định dạng! Mã phòng tại tầng " << floor << " phải có dạng "
+                      << prefix << floorStr << "xx (với xx là số thứ tự >= 01, ví dụ: " << suggestedId << ").\n";
+            continue;
+        }
+
+        std::string suffixStr = rest.substr(floorStr.size());
+        long long suffixNum = 0;
+        try {
+            suffixNum = std::stoll(suffixStr);
+        } catch (const std::exception&) {
+            suffixNum = 0;
+        }
+        if (suffixNum <= 0) {
+            std::cout << "[Lỗi] Số thứ tự phòng sau số tầng phải >= 01 (ví dụ: " << suggestedId << ")!\n";
+            continue;
+        }
+
+        if (roomManage->findById(rId) != nullptr) {
+            std::cout << "[Lỗi] Mã phòng '" << rId << "' đã tồn tại trong hệ thống! Vui lòng nhập mã khác.\n";
+            continue;
+        }
+        break;
     }
 
     Room* created = roomManage->createRoom(rId, type, floor, bld, maxStd, price, sFee);
     if (created != nullptr) {
         roomManage->saveToFile();
-        std::cout << "\n[Thành công] Đã tạo thành công phòng " << rId << " (" << type << ", Tòa " << bld << ", Tầng " << floor << ")!\n";
+        std::cout << "\n[Thành công] Đã tạo thành công phòng " << rId << " (" << type
+                  << ", " << bld << ", Tầng " << floor << ")!\n";
         std::cout << "--- THÔNG TIN PHÒNG VỪA TẠO ---\n";
         created->print();
     }
@@ -1327,7 +1481,6 @@ void DormManager::handleFilterAllocation() {
         std::cout << "║  [2] Lọc các phòng còn chỗ trống dành cho NỮ                             ║\n";
         std::cout << "║  [3] Lọc phòng còn chỗ theo Loại phòng (STANDARD / VIP)                  ║\n";
         std::cout << "║  [4] Lọc phòng còn chỗ theo Tòa nhà                                      ║\n";
-        std::cout << "║  [5] Lọc danh sách sinh viên chưa có phòng theo Khoa                     ║\n";
         std::cout << "║  [0] Quay lại Menu Phân bổ & Xếp phòng                                   ║\n";
         std::cout << "╚══════════════════════════════════════════════════════════════════════════╝\n";
         int choice = inputInt(">> Lựa chọn của bạn: ");
@@ -1342,19 +1495,29 @@ void DormManager::handleFilterAllocation() {
             std::cout << "\n=== CÁC PHÒNG CÒN CHỖ TRỐNG PHÙ HỢP CHO NỮ (" << list.size() << " phòng) ===\n";
             TablePrinter::printRooms(list);
         } else if (choice == 3) {
-            std::cout << "┌───────────────────────────────────────────────┐\n";
-            std::cout << "│  [1] STANDARD             [2] VIP             │\n";
-            std::cout << "└───────────────────────────────────────────────┘\n";
-            int tChoice = inputInt(">> Chọn loại phòng (1: STANDARD, 2: VIP): ");
-            std::string tName = (tChoice == 2) ? "VIP" : "STANDARD";
-            Vector<Room*> filtered;
-            for (Room* r : roomManage->findAvailableRoom()) {
-                if (r != nullptr && r->getRoomType() == tName) {
-                    filtered.push_back(r);
-                }
+            std::cout << "┌──────────────────────────────────────────────────────────────┐\n";
+            std::cout << "│  [1] STANDARD       [2] VIP       [0] Hủy                    │\n";
+            std::cout << "└──────────────────────────────────────────────────────────────┘\n";
+            int tChoice = -1;
+            while (true) {
+                if (std::cin.eof()) { tChoice = 0; break; }
+                tChoice = inputInt(">> Chọn loại phòng (1: STANDARD, 2: VIP, 0: Hủy): ");
+                if (tChoice == 0 || tChoice == 1 || tChoice == 2) break;
+                std::cout << "[Lỗi] Lựa chọn không hợp lệ! Chỉ được nhập 1 (STANDARD), 2 (VIP) hoặc 0 (Hủy).\n";
             }
-            std::cout << "\n=== CÁC PHÒNG " << tName << " CÒN CHỖ TRỐNG (" << filtered.size() << " phòng) ===\n";
-            TablePrinter::printRooms(filtered);
+            if (tChoice == 0) {
+                std::cout << "[Thông báo] Đã hủy thao tác lọc phòng theo loại.\n";
+            } else {
+                std::string tName = (tChoice == 2) ? "VIP" : "STANDARD";
+                Vector<Room*> filtered;
+                for (Room* r : roomManage->findAvailableRoom()) {
+                    if (r != nullptr && r->getRoomType() == tName) {
+                        filtered.push_back(r);
+                    }
+                }
+                std::cout << "\n=== CÁC PHÒNG " << tName << " CÒN CHỖ TRỐNG (" << filtered.size() << " phòng) ===\n";
+                TablePrinter::printRooms(filtered);
+            }
         } else if (choice == 4) {
             std::string bld = inputNonEmpty("Nhập tên tòa nhà (ví dụ: Khu A, Khu VIP): ");
             Vector<Room*> filtered;
@@ -1365,18 +1528,7 @@ void DormManager::handleFilterAllocation() {
             }
             std::cout << "\n=== CÁC PHÒNG TÒA '" << bld << "' CÒN CHỖ TRỐNG (" << filtered.size() << " phòng) ===\n";
             TablePrinter::printRooms(filtered);
-        } else if (choice == 5) {
-            std::cout << "\n--- CHỌN KHOA CẦN LỌC SINH VIÊN CHƯA CÓ PHÒNG ---\n";
-            std::string fac = inputFacultyChoice();
-            Vector<Student*> filtered;
-            for (Student* s : getUnassignedStudents(studentManage)) {
-                if (s != nullptr && s->getFaculty() == fac) {
-                    filtered.push_back(s);
-                }
-            }
-            std::cout << "\n=== SINH VIÊN KHOA '" << fac << "' CHƯA CÓ PHÒNG (" << filtered.size() << " sinh viên) ===\n";
-            TablePrinter::printStudents(filtered);
-        }
+        } 
         pauseScreen();
     }
 }

@@ -19,7 +19,7 @@
 
 template <typename T>
 Vector<T>::Vector(const Vector& other) {
-    reserve(other.n);
+    reserve(other.n); //cấp phát đủ 1 lần cho other.n phần tử
     for (std::size_t i = 0; i < other.n; ++i) push_back(other.arr[i]);
 }
 
@@ -224,14 +224,17 @@ bool Date::tryParse(const std::string& str, Date& outDate) {
     int d = 0, m = 0, y = 0;
     char sep1 = 0, sep2 = 0;
     std::istringstream iss(str);
-    if ((iss >> d >> sep1 >> m >> sep2 >> y) && (sep1 == '/' || sep1 == '-') && (sep2 == '/' || sep2 == '-')) {
-        Date tmp(d, m, y);
-        if (tmp.isValid() && y >= 1900 && y <= 2100) {
-            outDate = tmp;
-            return true;
-        }
-    }
-    return false;
+    std::string extra;
+
+    if (!(iss >> d >> sep1 >> m >> sep2 >> y)) return false;
+    if (iss >> extra) return false; // Chặn ký tự thừa phía sau
+    if (!((sep1 == '/' && sep2 == '/') || (sep1 == '-' && sep2 == '-'))) return false;
+    if (y < 1900 || y > 2100) return false;
+    if (m < 1 || m > 12) return false;
+    if (d < 1 || d > daysInMonth(m, y)) return false;
+
+    outDate = Date(d, m, y);
+    return true;
 }
 
 Date Date::now() {
@@ -395,7 +398,7 @@ std::string ClassValidator::extractFaculty(const std::string& className) {
     // Bỏ qua 2 chữ số năm khóa học ở đầu (ví dụ: "22T_DT1" -> "T_DT1", "22KT" -> "KT")
     std::string code = className.substr(2);
     for (char& c : code) {
-        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); //toupper chữ thường thành in hoa
     }
 
     // 1. Tiền tố 5 ký tự: KTOTO -> Cơ khí Giao thông và Năng lượng
